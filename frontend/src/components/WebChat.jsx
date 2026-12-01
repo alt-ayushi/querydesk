@@ -297,7 +297,7 @@ function WebChat({
                       <Bot className="h-4 w-4" />
                     </div>
                   )}
-                  <div className={`flex flex-col max-w-[80%] rounded-2xl px-4 py-3 text-sm shadow-sm ${
+                  <div className={`flex flex-col max-w-[80%] min-w-0 [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm shadow-sm ${
                     isAssistant 
                       ? 'bg-[#1e1e1e] border border-[#2d2d2d] text-zinc-200 rounded-tl-none' 
                       : 'bg-[#10a37f] text-white rounded-tr-none'

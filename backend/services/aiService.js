@@ -37,18 +37,22 @@ async function fetchWithRetry(url, options, maxRetries = 3) {
         const errText = await response.text();
         const status = response.status;
 
+        let errMsg = `HTTP Error ${status}: ${errText}`;
         if (status === 401) {
-          throw new Error(`Unauthorized (401): Invalid Mistral API Key. ${errText}`);
+          errMsg = `Unauthorized (401): Invalid Mistral API Key. ${errText}`;
+        } else if (status === 402) {
+          errMsg = `Payment/Subscription Required (402): Your Mistral API key has no active subscription or API budget configured. ${errText}`;
         } else if (status === 403) {
-          throw new Error(`Forbidden (403): Access denied. ${errText}`);
+          errMsg = `Forbidden (403): Access denied. ${errText}`;
         } else if (status === 429) {
           console.warn(`[Mistral] Rate limit hit (429).`);
         } else if (status >= 500) {
           console.warn(`[Mistral] Internal server error (${status}).`);
         }
 
-        const error = new Error(`HTTP Error ${status}: ${errText}`);
+        const error = new Error(errMsg);
         error.status = status;
+        error.noRetry = status >= 400 && status < 500 && status !== 429;
         throw error;
       }
 
@@ -57,7 +61,7 @@ async function fetchWithRetry(url, options, maxRetries = 3) {
     } catch (error) {
       console.error(`[Mistral] Attempt ${attempt} failed: ${error.message}`);
 
-      if (attempt <= maxRetries) {
+      if (!error.noRetry && attempt <= maxRetries) {
         console.log(`[Mistral] Retrying in ${delay}ms...`);
         await new Promise(resolve => setTimeout(resolve, delay));
         delay = delay * 2 + Math.floor(Math.random() * 200); // exponential backoff with jitter
