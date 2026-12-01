@@ -235,6 +235,13 @@ function App() {
         if (activeWebConvRef.current?._id === convId) {
           setWebMessages(prev => {
             if (prev.some(m => m._id === newMsg._id)) return prev;
+            const tempPrefix = newMsg.role === 'assistant' ? 'temp-assistant-' : 'temp-user-';
+            const tempIdx = prev.findLastIndex(m => typeof m._id === 'string' && m._id.startsWith(tempPrefix));
+            if (tempIdx !== -1) {
+              const next = [...prev];
+              next[tempIdx] = { ...prev[tempIdx], ...newMsg };
+              return next;
+            }
             return [...prev, newMsg];
           });
         }
@@ -304,7 +311,7 @@ function App() {
   // ── Fetch messages when active conversation changes ───────────────────────────
   useEffect(() => {
     const activeConv = getActiveConversationForView();
-    if (!token || !activeConv) return;
+    if (!token || !activeConv || activeConv.skipInitialFetch) return;
 
     const fetchMessages = async () => {
       try {

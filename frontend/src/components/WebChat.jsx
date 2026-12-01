@@ -149,7 +149,15 @@ function WebChat({
       timestamp: new Date()
     };
 
-    setMessages(prev => [...prev, tempUserMsg, tempAssistantMsg]);
+    const upsertTempAssistant = (prev) => {
+      const safePrev = ensureArray(prev);
+      if (safePrev.some(m => m._id === tempAssistantMsg._id)) {
+        return safePrev.map(m => m._id === tempAssistantMsg._id ? { ...tempAssistantMsg } : m);
+      }
+      return [...safePrev, { ...tempAssistantMsg }];
+    };
+
+    setMessages(prev => [...ensureArray(prev), tempUserMsg, tempAssistantMsg]);
 
     try {
       const res = await fetch(`${backendUrl}/api/chat`, {
@@ -199,7 +207,8 @@ function WebChat({
                   title: text.slice(0, 30) + (text.length > 30 ? '...' : ''),
                   channel: 'web',
                   peerId: 'web-new',
-                  lastMessageAt: new Date()
+                  lastMessageAt: new Date(),
+                  skipInitialFetch: true
                 });
               }
               if (parsed.visualSources && parsed.visualSources.length > 0) {
@@ -207,10 +216,10 @@ function WebChat({
               }
             } else if (parsed.chunk) {
               tempAssistantMsg.text = (tempAssistantMsg.text || '') + parsed.chunk;
-              setMessages(prev => prev.map(m => m._id === tempAssistantMsg._id ? { ...tempAssistantMsg } : m));
+              setMessages(upsertTempAssistant);
             } else if (parsed.error) {
               tempAssistantMsg.text = `Error: ${parsed.error}`;
-              setMessages(prev => prev.map(m => m._id === tempAssistantMsg._id ? { ...tempAssistantMsg } : m));
+              setMessages(upsertTempAssistant);
             }
           } catch (e) {
             // Ignore partial parse failures
@@ -220,7 +229,7 @@ function WebChat({
     } catch (err) {
       console.error(err);
       tempAssistantMsg.text = `Error: ${err.message}`;
-      setMessages(prev => prev.map(m => m._id === tempAssistantMsg._id ? { ...tempAssistantMsg } : m));
+      setMessages(upsertTempAssistant);
     } finally {
       setLoading(false);
     }
