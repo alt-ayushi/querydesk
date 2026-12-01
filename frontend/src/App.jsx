@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import Sidebar from './components/Sidebar';
 import WebChat from './components/WebChat';
@@ -6,6 +6,7 @@ import WhatsAppChat from './components/WhatsAppChat';
 import TelegramChat from './components/TelegramChat';
 import Onboarding from './components/Onboarding';
 import SettingsChannels from './components/SettingsChannels';
+import { ensureArray, handleUnauthorizedResponse } from './utils/api';
 
 const rawBackendUrl = import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_APP_URL || import.meta.env.VITE_API_URL || import.meta.env.VITE_APP_API_URL || 'http://localhost:5000';
 const BACKEND_URL = rawBackendUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
@@ -91,8 +92,18 @@ function App() {
     else if (activeView === 'telegram') setTelegramMessages(updater);
   };
 
+  const resetSession = useCallback(() => {
+    localStorage.removeItem('token');
+    setToken('');
+  }, []);
+
   // ── Auto Session Login (Direct access to Dashboard without Login / Onboarding) ──
   useEffect(() => {
+    if (token) return;
+
+    let cancelled = false;
+    let retryTimer = null;
+
     const autoAuthenticate = async () => {
       try {
         let guestKey = localStorage.getItem('qd_guest_key');
@@ -106,8 +117,11 @@ function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ guestKey })
         });
+        if (!res.ok) {
+          throw new Error(`Auto-login failed with status ${res.status}`);
+        }
         const data = await res.json();
-        if (data.token) {
+        if (!cancelled && data.token) {
           localStorage.setItem('token', data.token);
           localStorage.setItem('onboarded', 'true');
           setToken(data.token);
@@ -115,12 +129,18 @@ function App() {
         }
       } catch (err) {
         console.error('[AutoAuth] Failed to auto authenticate:', err);
+        if (!cancelled) {
+          retryTimer = setTimeout(autoAuthenticate, 4000);
+        }
       }
     };
 
-    if (!token) {
-      autoAuthenticate();
-    }
+    autoAuthenticate();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [token]);
 
   // ── Fetch data ────────────────────────────────────────
@@ -129,17 +149,29 @@ function App() {
     try {
       const headers = { 'Authorization': `Bearer ${token}` };
 
-      const [webConvRes, waConvRes, tgConvRes, chanRes] = await Promise.all([
+      const responses = await Promise.all([
         fetch(`${BACKEND_URL}/api/conversations?channel=web`, { headers }),
         fetch(`${BACKEND_URL}/api/conversations?channel=whatsapp`, { headers }),
         fetch(`${BACKEND_URL}/api/conversations?channel=telegram`, { headers }),
         fetch(`${BACKEND_URL}/api/channels/status`, { headers })
       ]);
 
-      setWebConversations(await webConvRes.json());
-      setWhatsappConversations(await waConvRes.json());
-      setTelegramConversations(await tgConvRes.json());
-      setChannels(await chanRes.json());
+      if (responses.some((res) => handleUnauthorizedResponse(res, resetSession))) {
+        return;
+      }
+
+      const [webConvRes, waConvRes, tgConvRes, chanRes] = responses;
+      const [webData, waData, tgData, chanData] = await Promise.all([
+        webConvRes.ok ? webConvRes.json() : [],
+        waConvRes.ok ? waConvRes.json() : [],
+        tgConvRes.ok ? tgConvRes.json() : [],
+        chanRes.ok ? chanRes.json() : []
+      ]);
+
+      setWebConversations(ensureArray(webData));
+      setWhatsappConversations(ensureArray(waData));
+      setTelegramConversations(ensureArray(tgData));
+      setChannels(ensureArray(chanData));
     } catch (err) {
       console.error('Error fetching data:', err);
     }
@@ -164,6 +196,13 @@ function App() {
       newSocket.emit('join', 'web');
       newSocket.emit('join', 'whatsapp');
       newSocket.emit('join', 'telegram');
+    });
+
+    newSocket.on('connect_error', (err) => {
+      console.warn('[Socket] Connection error:', err.message);
+      if (err.message && err.message.includes('Authentication error')) {
+        resetSession();
+      }
     });
 
     newSocket.on('conversation:new', (newConv) => {
@@ -272,8 +311,10 @@ function App() {
         const res = await fetch(`${BACKEND_URL}/api/messages/${activeConv._id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (handleUnauthorizedResponse(res, resetSession)) return;
+        if (!res.ok) return;
         const data = await res.json();
-        setMessagesForView(data);
+        setMessagesForView(ensureArray(data));
       } catch (err) {
         console.error('Error fetching messages:', err);
       }
@@ -293,6 +334,7 @@ function App() {
         channels={channels}
         token={token}
         backendUrl={BACKEND_URL}
+        onUnauthorized={resetSession}
       />
 
       <div className="flex flex-col flex-1 h-full overflow-hidden bg-[#212121]">
@@ -305,6 +347,7 @@ function App() {
             setMessages={setMessagesForView}
             typing={typingStatus[getActiveConversationForView()?._id] || false}
             backendUrl={BACKEND_URL}
+            onUnauthorized={resetSession}
           />
         )}
         {activeView === 'whatsapp' && (
@@ -317,6 +360,7 @@ function App() {
             typing={typingStatus[getActiveConversationForView()?._id] || false}
             channels={channels}
             backendUrl={BACKEND_URL}
+            onUnauthorized={resetSession}
           />
         )}
         {activeView === 'telegram' && (
@@ -329,6 +373,7 @@ function App() {
             typing={typingStatus[getActiveConversationForView()?._id] || false}
             channels={channels}
             backendUrl={BACKEND_URL}
+            onUnauthorized={resetSession}
           />
         )}
         {activeView === 'settings' && (
@@ -338,6 +383,7 @@ function App() {
             socket={socket}
             channels={channels}
             setSyncTrigger={setSyncTrigger}
+            onUnauthorized={resetSession}
           />
         )}
       </div>

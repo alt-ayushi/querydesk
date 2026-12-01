@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { getAllowedOrigins } from '../utils/cors.js';
 
 let ioInstance = null;
 
@@ -8,7 +9,7 @@ let ioInstance = null;
  * @param {HttpServer} server - The HTTP server instance
  */
 export function initSocketIO(server) {
-  const allowedOrigins = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : '*';
+  const allowedOrigins = getAllowedOrigins();
   ioInstance = new Server(server, {
     cors: {
       origin: allowedOrigins,

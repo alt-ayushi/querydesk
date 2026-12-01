@@ -1,20 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Upload, FileText, Image as ImageIcon, CheckCircle, AlertCircle, Trash2, X, RefreshCw, Layers } from 'lucide-react';
+import { ensureArray, handleUnauthorizedResponse } from '../utils/api';
 
-function DocumentModal({ isOpen, onClose, token, backendUrl }) {
+function DocumentModal({ isOpen, onClose, token, backendUrl, onUnauthorized }) {
   const [documents, setDocuments] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [title, setTitle] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
 
   const fetchDocuments = async () => {
+    if (!token) return;
     try {
       const res = await fetch(`${backendUrl}/api/documents`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       if (res.ok) {
         const data = await res.json();
-        setDocuments(data);
+        setDocuments(ensureArray(data));
       }
     } catch (err) {
       console.error('Error fetching documents:', err);
@@ -22,8 +25,8 @@ function DocumentModal({ isOpen, onClose, token, backendUrl }) {
   };
 
   useEffect(() => {
-    if (isOpen) fetchDocuments();
-  }, [isOpen]);
+    if (isOpen && token) fetchDocuments();
+  }, [isOpen, token]);
 
   const handleUpload = async (e) => {
     e.preventDefault();

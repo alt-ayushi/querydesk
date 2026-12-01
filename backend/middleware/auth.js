@@ -11,7 +11,7 @@ export const protect = async (req, res, next) => {
       if (!req.user) {
         return res.status(401).json({ error: 'Not authorized, user not found' });
       }
-      next();
+      return next();
     } catch (error) {
       return res.status(401).json({ error: 'Not authorized, token failed' });
     }

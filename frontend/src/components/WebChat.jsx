@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, User, Bot, CornerDownLeft, Sparkles, Loader2, Paperclip, X, Image as ImageIcon, FileText } from 'lucide-react';
 import MediaAttachment from './MediaAttachment';
+import { ensureArray, handleUnauthorizedResponse } from '../utils/api';
 
 function WebChat({
   token,
@@ -9,8 +10,10 @@ function WebChat({
   messages,
   setMessages,
   typing,
-  backendUrl
+  backendUrl,
+  onUnauthorized
 }) {
+  const safeMessages = ensureArray(messages);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
@@ -95,7 +98,8 @@ function WebChat({
         });
 
         if (!res.ok) {
-          const errData = await res.json();
+          handleUnauthorizedResponse(res, onUnauthorized);
+          const errData = await res.json().catch(() => ({}));
           throw new Error(errData.error || 'Failed to send image');
         }
 
@@ -161,7 +165,8 @@ function WebChat({
       });
 
       if (!res.ok) {
-        const errData = await res.json();
+        handleUnauthorizedResponse(res, onUnauthorized);
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to send message');
       }
 
@@ -245,7 +250,7 @@ function WebChat({
 
       {/* Messages / Welcome Screen */}
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
-        {!activeConversation && messages.length === 0 ? (
+        {!activeConversation && safeMessages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full max-w-2xl mx-auto text-center space-y-8 select-none">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#1f1f1f] border border-[#2d2d2d] shadow-lg">
               <Sparkles className="h-8 w-8 text-[#10a37f]" />
@@ -271,7 +276,7 @@ function WebChat({
           </div>
         ) : (
           <div className="max-w-3xl mx-auto space-y-6">
-            {messages.map((msg, index) => {
+            {safeMessages.map((msg, index) => {
               const isAssistant = msg.role === 'assistant';
               return (
                 <div 

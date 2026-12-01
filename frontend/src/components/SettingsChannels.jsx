@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Phone, Bot, Check, Loader2, RefreshCw, XCircle, AlertCircle } from 'lucide-react';
+import { ensureArray, handleUnauthorizedResponse } from '../utils/api';
 
-function SettingsChannels({ token, backendUrl, socket, channels, setSyncTrigger }) {
+function SettingsChannels({ token, backendUrl, socket, channels, setSyncTrigger, onUnauthorized }) {
   const [loading, setLoading] = useState({});
   const [error, setError] = useState('');
   const [qrCode, setQrCode] = useState('');
   const [telegramToken, setTelegramToken] = useState('');
   const [showTelegramInput, setShowTelegramInput] = useState(false);
 
-  const whatsappStatus = channels.find(c => c.channel === 'whatsapp');
-  const telegramStatus = channels.find(c => c.channel === 'telegram');
+  const safeChannels = ensureArray(channels);
+  const whatsappStatus = safeChannels.find(c => c.channel === 'whatsapp');
+  const telegramStatus = safeChannels.find(c => c.channel === 'telegram');
 
   useEffect(() => {
     if (!socket) return;
@@ -60,6 +62,10 @@ function SettingsChannels({ token, backendUrl, socket, channels, setSyncTrigger 
         }
       });
       const data = await res.json();
+      if (handleUnauthorizedResponse(res, onUnauthorized)) {
+        setLoading(prev => ({ ...prev, whatsapp: false }));
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Failed to start WhatsApp connection');
     } catch (err) {
       setError(err.message);
@@ -79,6 +85,7 @@ function SettingsChannels({ token, backendUrl, socket, channels, setSyncTrigger 
         }
       });
       const data = await res.json();
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       if (!res.ok) throw new Error(data.error || `Failed to disconnect ${channel}`);
       setSyncTrigger(prev => prev + 1);
     } catch (err) {
@@ -103,6 +110,7 @@ function SettingsChannels({ token, backendUrl, socket, channels, setSyncTrigger 
         body: JSON.stringify({ token: telegramToken.trim() })
       });
       const data = await res.json();
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       if (!res.ok) throw new Error(data.error || 'Failed to connect Telegram Bot');
       setTelegramToken('');
       setShowTelegramInput(false);

@@ -12,6 +12,7 @@ import {
   Layers
 } from 'lucide-react';
 import DocumentModal from './DocumentModal';
+import { ensureArray, handleUnauthorizedResponse } from '../utils/api';
 
 function Sidebar({
   activeView,
@@ -21,12 +22,16 @@ function Sidebar({
   setActiveConversation,
   channels,
   token,
-  backendUrl
+  backendUrl,
+  onUnauthorized
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
 
-  const filteredConversations = conversations.filter(conv => {
+  const safeConversations = ensureArray(conversations);
+  const safeChannels = ensureArray(channels);
+
+  const filteredConversations = safeConversations.filter(conv => {
     const matchesChannel = conv.channel === activeView;
     if (!matchesChannel) return false;
 
@@ -35,7 +40,7 @@ function Sidebar({
     if (!titleMatch && !peerMatch) return false;
 
     if (activeView === 'whatsapp') {
-      const whatsappStatus = channels.find(c => c.channel === 'whatsapp');
+      const whatsappStatus = safeChannels.find(c => c.channel === 'whatsapp');
       if (!whatsappStatus || !whatsappStatus.connected || !whatsappStatus.phoneNumber) {
         return false;
       }
@@ -63,7 +68,7 @@ function Sidebar({
 
   const getChannelStatusColor = (view) => {
     if (view === 'web') return 'bg-green-500';
-    const channelInfo = channels.find(c => c.channel === view);
+    const channelInfo = safeChannels.find(c => c.channel === view);
     return channelInfo?.connected ? 'bg-green-500' : 'bg-red-500';
   };
 
@@ -79,6 +84,7 @@ function Sidebar({
         },
         body: JSON.stringify({ title: newTitle })
       });
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       if (!res.ok) alert('Failed to rename conversation');
     } catch (err) {
       console.error(err);
@@ -92,6 +98,7 @@ function Sidebar({
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       if (!res.ok) alert('Failed to delete conversation');
     } catch (err) {
       console.error(err);
@@ -266,6 +273,7 @@ function Sidebar({
         onClose={() => setIsDocModalOpen(false)}
         token={token}
         backendUrl={backendUrl}
+        onUnauthorized={onUnauthorized}
       />
     </div>
   );

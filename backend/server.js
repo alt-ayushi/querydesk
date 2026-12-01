@@ -11,6 +11,7 @@ import TelegramService from './services/TelegramService.js';
 
 import { validateVisionStartup } from './services/aiService.js';
 import { runMigration } from './migrate.js';
+import { getAllowedOrigins } from './utils/cors.js';
 
 // Load environment variables
 dotenv.config();
@@ -27,7 +28,7 @@ const app = express();
 const server = http.createServer(app);
 
 // Middlewares
-const allowedOrigins = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : '*';
+const allowedOrigins = getAllowedOrigins();
 app.use(cors({
   origin: allowedOrigins,
   credentials: true

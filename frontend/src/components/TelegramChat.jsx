@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bot, Send, User, AlertCircle, Check, CheckCheck, Clock, FileText } from 'lucide-react';
 import MediaAttachment from './MediaAttachment';
+import { ensureArray, handleUnauthorizedResponse } from '../utils/api';
 
 // Message delivery status indicator
 function StatusIcon({ status }) {
@@ -20,14 +21,17 @@ function TelegramChat({
   setMessages,
   typing,
   channels,
-  backendUrl
+  backendUrl,
+  onUnauthorized
 }) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
-  const telegramStatus = channels.find(c => c.channel === 'telegram');
+  const safeChannels = ensureArray(channels);
+  const safeMessages = ensureArray(messages);
+  const telegramStatus = safeChannels.find(c => c.channel === 'telegram');
 
   const scrollToBottom = (behavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
@@ -64,6 +68,7 @@ function TelegramChat({
         })
       });
 
+      if (handleUnauthorizedResponse(res, onUnauthorized)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send message');
     } catch (err) {
@@ -124,7 +129,7 @@ function TelegramChat({
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
         {activeConversation ? (
           <div className="max-w-3xl mx-auto space-y-3">
-            {messages.map((msg, index) => {
+            {safeMessages.map((msg, index) => {
               const isAssistant = msg.role === 'assistant';
               const isFailed = msg.status === 'failed';
               return (
